@@ -38,7 +38,8 @@ const USAGE: &str = "Share one lazily started stdio MCP server across every sess
   lazyhub teardown        stop the hub and remove the login registration
   lazyhub serve           run the hub in the foreground
   lazyhub connect NAME    bridge stdio to the hub (use this as the MCP command)
-  lazyhub claude-config   print `claude mcp add` commands for the configured servers";
+  lazyhub claude-config   print `claude mcp add` commands for the configured servers
+  lazyhub --version       print the version";
 
 const HUB_INFO: &str = concat!(r#"{"name":"mcp-lazyhub","version":""#, env!("CARGO_PKG_VERSION"), r#""}"#);
 const PROTOCOL_VERSION: &str = "2025-11-25";
@@ -1748,8 +1749,10 @@ fn claude_config() {
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let command = args.first().map(String::as_str).unwrap_or("serve");
+    // no command shows the help: the hub is started as `lazyhub serve` by the login service
+    let command = args.first().map(String::as_str).unwrap_or("help");
     match (command, args.len()) {
+        ("help", _) | ("--help", _) | ("-h", _) => println!("{USAGE}"),
         ("serve", _) => serve(),
         ("connect", 2) => connect::run(&args[1]),
         ("status", _) => exit(status()),
