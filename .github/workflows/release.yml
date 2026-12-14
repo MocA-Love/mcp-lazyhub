@@ -1,0 +1,94 @@
+name: release
+
+# Push a tag vX.Y.Z (matching Cargo.toml) to build every platform, pack the npm packages and
+# create a draft GitHub release with the binaries. npm publishing is done by hand from the
+# packed tarballs (artifact "npm-packages"): `node npm/publish.mjs <dir>`. Run the workflow by
+# hand to build and pack without creating a release.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  RUST_TOOLCHAIN: "1.100.1"
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        # "target:name" pairs; both macOS builds share one runner (macOS runners queue long)
+        include:
+          - { runner: macos-26, label: darwin, builds: "aarch64-apple-darwin:darwin-arm64 x86_64-apple-darwin:darwin-x64" }
+          - { runner: ubuntu-24.04, label: linux-x64, builds: "x86_64-unknown-linux-musl:linux-x64" }
+          - { runner: ubuntu-24.04-arm, label: linux-arm64, builds: "aarch64-unknown-linux-musl:linux-arm64" }
+          - { runner: windows-2025, label: win32, builds: "x86_64-pc-windows-msvc:win32-x64 aarch64-pc-windows-msvc:win32-arm64" }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check the tag matches Cargo.toml
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          test "${GITHUB_REF_NAME}" = "v${version}" || { echo "tag ${GITHUB_REF_NAME} != v${version}"; exit 1; }
+      - name: musl tools
+        if: startsWith(matrix.label, 'linux')
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - name: Build
+        shell: bash
+        run: |
+          targets=""
+          for b in ${{ matrix.builds }}; do targets="$targets --target ${b%%:*}"; done
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal $targets
+          rustup default "$RUST_TOOLCHAIN"
+          mkdir -p out
+          for b in ${{ matrix.builds }}; do
+            target=${b%%:*}; name=${b##*:}
+            cargo build --release --locked --target "$target"
+            ext=""; [[ "$name" == win32-* ]] && ext=".exe"
+            cp "target/$target/release/lazyhub$ext" "out/lazyhub-$name$ext"
+          done
+          # run what this runner can run
+          for f in out/*; do case "$f" in *darwin-arm64|*linux-x64|*linux-arm64|*win32-x64.exe) "$f" --version ;; esac; done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lazyhub-${{ matrix.label }}
+          path: out/*
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write # the draft GitHub release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist/bin
+          merge-multiple: true
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - name: Checksums
+        working-directory: dist/bin
+        run: sha256sum lazyhub-* | tee SHA256SUMS
+      - name: Pack npm packages
+        run: |
+          node npm/build.mjs dist/bin dist/npm
+          test "$(ls dist/npm/tarballs | wc -l)" -eq 7
+          (cd dist/npm/tarballs && sha256sum *.tgz | tee SHA256SUMS)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: npm-packages
+          path: dist/npm/tarballs/*
+          if-no-files-found: error
+      - name: Draft GitHub release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${GITHUB_REF_NAME}" --draft --verify-tag --title "${GITHUB_REF_NAME}" --generate-notes dist/bin/*
