@@ -1,0 +1,13 @@
+{
+  "servers": {
+    "blender": {
+      "command": "uvx",
+      "args": ["mcp-for-blender==2.3.3"]
+    },
+    "context7": {
+      "command": "npx",
+      "args": ["-y", "@upstash/context7-mcp@4.9.7"],
+      "idleTimeout": 300
+    }
+  }
+}
