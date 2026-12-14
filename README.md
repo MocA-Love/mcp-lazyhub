@@ -96,12 +96,7 @@ cargo build --release
 ./target/release/lazyhub init
 ```
 
-テストは次のとおりです。
-
-```bash
-cargo test --release
-cargo build --release && python3 -m unittest discover -s tests
-```
+テストは `cargo test --release` で全部流れます。公式の試験用サーバー（`@modelcontextprotocol/server-everything`）を相手にする試験だけは、Node が要るので既定では飛ばします。流し方は `tests/everything.rs` の先頭に書いてあります。
 
 ## ライセンス
 

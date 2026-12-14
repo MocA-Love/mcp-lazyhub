@@ -14,3 +14,12 @@ lto = true
 codegen-units = 1
 panic = "abort"
 strip = true
+
+# Fake MCP servers for the tests in tests/. `cargo test` builds them; they are not installed.
+[[example]]
+name = "fake_server"
+path = "tests/support/fake_server.rs"
+
+[[example]]
+name = "task_server"
+path = "tests/support/task_server.rs"

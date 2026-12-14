@@ -96,12 +96,7 @@ cargo build --release
 ./target/release/lazyhub init
 ```
 
-Tests:
-
-```bash
-cargo test --release
-cargo build --release && python3 -m unittest discover -s tests
-```
+`cargo test --release` runs all the tests. The one that drives the official MCP test server (`@modelcontextprotocol/server-everything`) needs Node, so it is skipped by default; the top of `tests/everything.rs` says how to run it.
 
 ## License
 
